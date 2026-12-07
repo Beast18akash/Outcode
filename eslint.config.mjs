@@ -15,6 +15,13 @@ const eslintConfig = defineConfig([
     "lib/generated/**",
     "worker/dist/**",
   ]),
+  {
+    files: ["components/ui/**"],
+    // Shadcn-generated carousel initializes its selected state from an effect.
+    rules: {
+      "react-hooks/set-state-in-effect": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;
