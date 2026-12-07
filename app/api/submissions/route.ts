@@ -10,6 +10,12 @@ import {
   SubmissionStatus,
 } from "@/lib/generated/prisma/client";
 
+const MAX_SOURCE_CODE_LENGTH = 50_000;
+const MAX_PENDING_SUBMISSIONS = 3;
+const MIN_SUBMISSION_INTERVAL_MS = 3_000;
+const PENDING_SUBMISSIONS_RETRY_AFTER_SECONDS = 10;
+const SUBMISSION_INTERVAL_RETRY_AFTER_SECONDS = 3;
+
 export async function POST(request: Request) {
   try {
     const user = await currentUser();
@@ -40,10 +46,52 @@ export async function POST(request: Request) {
     const language = typeof body.language === "string" ? body.language : "";
     const sourceCode = typeof body.sourceCode === "string" ? body.sourceCode : "";
 
+    if (sourceCode.length > MAX_SOURCE_CODE_LENGTH) {
+      return NextResponse.json(
+        { error: "Source code is too large (max 50,000 characters)" },
+        { status: 413 },
+      );
+    }
+
     if (!problemId || !language || !sourceCode.trim()) {
       return NextResponse.json(
         { error: "problemId, language, and sourceCode are required" },
         { status: 400 },
+      );
+    }
+
+    // Best-effort, per-account limits: two simultaneous requests can both pass these checks.
+    const [pendingSubmissionCount, mostRecentSubmission] = await Promise.all([
+      prisma.submission.count({
+        where: { userId: userRecord.id, status: SubmissionStatus.PENDING },
+      }),
+      prisma.submission.findFirst({
+        where: { userId: userRecord.id },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true },
+      }),
+    ]);
+
+    if (pendingSubmissionCount >= MAX_PENDING_SUBMISSIONS) {
+      return NextResponse.json(
+        { error: "You have too many submissions waiting. Please wait for them to finish." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(PENDING_SUBMISSIONS_RETRY_AFTER_SECONDS) },
+        },
+      );
+    }
+
+    if (
+      mostRecentSubmission &&
+      Date.now() - mostRecentSubmission.createdAt.getTime() < MIN_SUBMISSION_INTERVAL_MS
+    ) {
+      return NextResponse.json(
+        { error: "Please wait a few seconds before submitting again." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(SUBMISSION_INTERVAL_RETRY_AFTER_SECONDS) },
+        },
       );
     }
 
