@@ -232,7 +232,7 @@ export default function AboutPage() {
 
             <div className="space-y-2 font-mono text-sm text-muted-foreground">
               <div>function isPalindrome(s) {'{'}</div>
-              <div className="pl-4">return s === s.split('').reverse().join('');</div>
+              <div className="pl-4">return s === s.split(&apos;&apos;).reverse().join(&apos;&apos;);</div>
               <div>{'}'}</div>
             </div>
           </div>
