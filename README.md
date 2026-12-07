@@ -1,6 +1,6 @@
-# CodeArena
+# Outcode
 
-CodeArena is a coding-practice application where users solve admin-created programming problems and receive asynchronous Judge0 verdicts.
+Outcode is a coding-practice application where users solve admin-created programming problems and receive asynchronous Judge0 verdicts.
 
 Live: https://code-arena-five-kohl.vercel.app
 

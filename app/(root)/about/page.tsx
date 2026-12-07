@@ -85,7 +85,7 @@ export default function AboutPage() {
         <div className="grid items-center gap-8 lg:grid-cols-[1.1fr_0.9fr]">
           <div>
             <Badge className="mb-6 border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
-              CodeArena
+              Outcode
             </Badge>
 
             <h1 className="max-w-xl text-4xl font-black tracking-tight text-foreground md:text-5xl">
@@ -97,7 +97,7 @@ export default function AboutPage() {
             </p>
 
             <p className="mt-5 max-w-xl text-sm leading-7 text-muted-foreground md:text-base">
-              CodeArena is a coding practice platform built for people who want to work through problems,
+              Outcode is a coding practice platform built for people who want to work through problems,
               write real solutions, and improve through feedback.
             </p>
 
@@ -139,7 +139,7 @@ export default function AboutPage() {
 
       <section className="mt-16">
         <div className="mb-8">
-          <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">What is CodeArena?</p>
+          <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">What is Outcode?</p>
           <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
             A place to practice, write, and improve.
           </h2>
@@ -164,7 +164,7 @@ export default function AboutPage() {
 
       <section className="mt-20">
         <div className="mb-8">
-          <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">How CodeArena works</p>
+          <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">How Outcode works</p>
           <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
             From problem to result.
           </h2>
@@ -259,7 +259,7 @@ export default function AboutPage() {
         </div>
 
         <p className="mt-6 max-w-3xl text-sm leading-7 text-muted-foreground md:text-base">
-          When a user submits code, the platform sends that solution to the judging environment, executes it against the problem’s test cases, and then reports the result back to the user. CodeArena does not fake individual case-by-case progress in the UI unless the backend provides that information.
+          When a user submits code, the platform sends that solution to the judging environment, executes it against the problem’s test cases, and then reports the result back to the user. Outcode does not fake individual case-by-case progress in the UI unless the backend provides that information.
         </p>
       </section>
 
@@ -294,7 +294,7 @@ export default function AboutPage() {
 
           <div className="flex items-center gap-3 text-muted-foreground">
             <ShieldCheck className="h-5 w-5 text-amber-500" />
-            <span className="text-sm uppercase tracking-[0.2em]">CodeArena</span>
+            <span className="text-sm uppercase tracking-[0.2em]">Outcode</span>
           </div>
         </div>
       </section>

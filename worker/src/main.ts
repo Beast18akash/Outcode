@@ -36,9 +36,9 @@ async function main() {
       idleTimeoutMillis: 30_000,
     });
     await prismaResources.prisma.$connect();
-    console.log("CodeArena worker initialized successfully.");
+    console.log("Outcode worker initialized successfully.");
   } catch {
-    console.error("CodeArena worker initialization failed.");
+    console.error("Outcode worker initialization failed.");
     process.exitCode = 1;
     if (prismaResources) {
       await disconnectSafely(prismaResources);
@@ -53,7 +53,7 @@ async function main() {
   try {
     await runWorker(prismaResources.prisma);
   } catch {
-    console.error("CodeArena worker stopped after an unexpected internal error.");
+    console.error("Outcode worker stopped after an unexpected internal error.");
     process.exitCode = 1;
   } finally {
     await disconnectSafely(prismaResources);
@@ -73,7 +73,7 @@ async function runWorker(prisma: ReturnType<typeof createPrismaClient>["prisma"]
       return;
     }
     shuttingDown = true;
-    console.log("CodeArena worker is shutting down; no further jobs will be claimed.");
+    console.log("Outcode worker is shutting down; no further jobs will be claimed.");
     resolveShutdown();
   };
 
@@ -271,7 +271,7 @@ async function disconnectSafely(
   try {
     await prismaResources.disconnect();
   } catch {
-    console.error("CodeArena worker failed to close its database connection.");
+    console.error("Outcode worker failed to close its database connection.");
     process.exitCode = 1;
   }
 }
