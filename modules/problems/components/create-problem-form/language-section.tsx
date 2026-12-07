@@ -1,6 +1,7 @@
 "use client";
 
 import { Controller } from "react-hook-form";
+import type { Control, FieldError, FieldErrors, UseFormRegister, UseFormReturn } from "react-hook-form";
 import { Code2, CheckCircle2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -8,19 +9,25 @@ import { Textarea } from "@/components/ui/textarea";
 
 import { LANGUAGES } from "../../schema";
 import { CodeEditor } from "./code-editor";
+import type { ProblemFormData } from "@/modules/problems/schema";
 
+type Language = keyof ProblemFormData["codeSnippets"];
 
-export function LanguageSections({ form }: any) {
+type LanguageSectionsProps = {
+  form: UseFormReturn<ProblemFormData>;
+};
+
+export function LanguageSections({ form }: LanguageSectionsProps) {
   return (
     <>
       {LANGUAGES.map((language) => (
-        <LanguageCard key={language} language={language} form={form} />
+        <LanguageCard key={language} language={language as Language} form={form} />
       ))}
     </>
   );
 }
 
-function LanguageCard({ language, form }: any) {
+function LanguageCard({ language, form }: { language: Language; form: UseFormReturn<ProblemFormData> }) {
   const {
     control,
     register,
@@ -56,7 +63,13 @@ function LanguageCard({ language, form }: any) {
   );
 }
 
-function StarterCodeEditor({ language, control, error }: any) {
+type CodeEditorProps = {
+  language: Language;
+  control: Control<ProblemFormData>;
+  error?: FieldError;
+};
+
+function StarterCodeEditor({ language, control, error }: CodeEditorProps) {
   return (
     <Card>
       <CardHeader>
@@ -64,13 +77,13 @@ function StarterCodeEditor({ language, control, error }: any) {
       </CardHeader>
       <CardContent>
         <Controller
-          name={`codeSnippets.${language}`}
+          name={`codeSnippets.${language}` as const}
           control={control}
           render={({ field }) => (
             <CodeEditor
               value={field.value}
               onChange={field.onChange}
-              language={language.toLowerCase()}
+              language={language.toLowerCase() as Lowercase<Language>}
             />
           )}
         />
@@ -82,7 +95,7 @@ function StarterCodeEditor({ language, control, error }: any) {
   );
 }
 
-function ReferenceSolutionEditor({ language, control, error }: any) {
+function ReferenceSolutionEditor({ language, control, error }: CodeEditorProps) {
   return (
     <Card>
       <CardHeader>
@@ -93,13 +106,13 @@ function ReferenceSolutionEditor({ language, control, error }: any) {
       </CardHeader>
       <CardContent>
         <Controller
-          name={`referenceSolutions.${language}`}
+          name={`referenceSolutions.${language}` as const}
           control={control}
           render={({ field }) => (
             <CodeEditor
               value={field.value}
               onChange={field.onChange}
-              language={language.toLowerCase()}
+              language={language.toLowerCase() as Lowercase<Language>}
             />
           )}
         />
@@ -111,7 +124,13 @@ function ReferenceSolutionEditor({ language, control, error }: any) {
   );
 }
 
-function ExampleFields({ language, register, errors }: any) {
+type ExampleFieldsProps = {
+  language: Language;
+  register: UseFormRegister<ProblemFormData>;
+  errors: FieldErrors<ProblemFormData>;
+};
+
+function ExampleFields({ language, register, errors }: ExampleFieldsProps) {
   return (
     <Card>
       <CardHeader>
@@ -122,7 +141,7 @@ function ExampleFields({ language, register, errors }: any) {
           <div>
             <Label className="font-medium">Input</Label>
             <Textarea
-              {...register(`examples.${language}.input`)}
+              {...register(`examples.${language}.input` as const)}
               placeholder="Example input"
               className="mt-2 min-h-20 resize-y font-mono"
             />
@@ -135,7 +154,7 @@ function ExampleFields({ language, register, errors }: any) {
           <div>
             <Label className="font-medium">Output</Label>
             <Textarea
-              {...register(`examples.${language}.output`)}
+              {...register(`examples.${language}.output` as const)}
               placeholder="Example output"
               className="mt-2 min-h-20 resize-y font-mono"
             />
@@ -148,7 +167,7 @@ function ExampleFields({ language, register, errors }: any) {
           <div className="md:col-span-2">
             <Label className="font-medium">Explanation</Label>
             <Textarea
-              {...register(`examples.${language}.explanation`)}
+              {...register(`examples.${language}.explanation` as const)}
               placeholder="Explain the example"
               className="mt-2 min-h-24 resize-y"
             />

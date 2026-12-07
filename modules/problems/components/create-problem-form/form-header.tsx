@@ -2,8 +2,16 @@
 import { FileText, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardHeader, CardTitle } from "@/components/ui/card";
+import type { Dispatch, SetStateAction } from "react";
 
-export function FormHeader({ sampleType, setSampleType, onLoadSample, isEditing }: any) {
+type FormHeaderProps = {
+  sampleType: string;
+  setSampleType: Dispatch<SetStateAction<string>>;
+  onLoadSample: () => void;
+  isEditing: boolean;
+};
+
+export function FormHeader({ sampleType, setSampleType, onLoadSample, isEditing }: FormHeaderProps) {
   return (
     <CardHeader className="pb-6">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -35,7 +43,10 @@ export function FormHeader({ sampleType, setSampleType, onLoadSample, isEditing 
   );
 }
 
-function SampleTypeToggle({ sampleType, setSampleType }: any) {
+function SampleTypeToggle({
+  sampleType,
+  setSampleType,
+}: Pick<FormHeaderProps, "sampleType" | "setSampleType">) {
   return (
     <div className="flex border rounded-md">
       <Button

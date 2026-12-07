@@ -5,8 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { FieldErrors, UseFieldArrayReturn, UseFormRegister, UseFormReturn } from "react-hook-form";
+import type { ProblemFormData } from "@/modules/problems/schema";
 
-export function TestCasesSection({ form, testCasesArray }: any) {
+type TestCasesSectionProps = {
+  form: UseFormReturn<ProblemFormData>;
+  testCasesArray: UseFieldArrayReturn<ProblemFormData, "testCases", "id">;
+};
+
+export function TestCasesSection({ form, testCasesArray }: TestCasesSectionProps) {
   const {
     register,
     formState: { errors },
@@ -33,7 +40,7 @@ export function TestCasesSection({ form, testCasesArray }: any) {
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
-        {fields.map((field: any, index: number) => (
+        {fields.map((field, index) => (
           <TestCaseCard
             key={field.id}
             index={index}
@@ -51,7 +58,15 @@ export function TestCasesSection({ form, testCasesArray }: any) {
   );
 }
 
-function TestCaseCard({ index, register, errors, onRemove, canRemove }: any) {
+type TestCaseCardProps = {
+  index: number;
+  register: UseFormRegister<ProblemFormData>;
+  errors: FieldErrors<ProblemFormData>;
+  onRemove: () => void;
+  canRemove: boolean;
+};
+
+function TestCaseCard({ index, register, errors, onRemove, canRemove }: TestCaseCardProps) {
   return (
     <Card className="bg-background">
       <CardHeader className="pb-4">
@@ -74,7 +89,7 @@ function TestCaseCard({ index, register, errors, onRemove, canRemove }: any) {
           <div>
             <Label className="font-medium">Input</Label>
             <Textarea
-              {...register(`testCases.${index}.input`)}
+              {...register(`testCases.${index}.input` as const)}
               placeholder="Enter test case input"
               className="mt-2 min-h-24 resize-y font-mono"
             />
@@ -87,7 +102,7 @@ function TestCaseCard({ index, register, errors, onRemove, canRemove }: any) {
           <div>
             <Label className="font-medium">Expected Output</Label>
             <Textarea
-              {...register(`testCases.${index}.output`)}
+              {...register(`testCases.${index}.output` as const)}
               placeholder="Enter expected output"
               className="mt-2 min-h-24 resize-y font-mono"
             />
