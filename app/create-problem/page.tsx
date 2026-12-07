@@ -1,7 +1,8 @@
 
 import { ModeToggle } from '@/components/mode-toggle';
 import { Button } from '@/components/ui/button';
-import { getCurrentUserData } from '@/modules/auth/actions';
+import { UserRole } from '@/lib/generated/prisma/client';
+import { currentUserRole, getCurrentUserData } from '@/modules/auth/actions';
 import { CreateProblemForm } from '@/modules/problems/components/create-problem-form/index';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
@@ -15,6 +16,11 @@ const CreateProblemPage = async() => {
 
     if(!user || 'error' in user){
         redirect("/")
+    }
+
+    const role = await currentUserRole();
+    if (role !== UserRole.ADMIN) {
+        redirect("/problems");
     }
 
   return (
