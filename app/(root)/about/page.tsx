@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Code2,
   Cpu,
-  Database,
   FileCode2,
   Play,
   ShieldCheck,

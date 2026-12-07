@@ -2,7 +2,6 @@
 import { FileText, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 
 export function FormHeader({ sampleType, setSampleType, onLoadSample, isEditing }: any) {
   return (

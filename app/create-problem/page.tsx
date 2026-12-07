@@ -1,7 +1,6 @@
 
 import { ModeToggle } from '@/components/mode-toggle';
 import { Button } from '@/components/ui/button';
-import { UserRole } from '@/lib/generated/prisma/client';
 import { getCurrentUserData } from '@/modules/auth/actions';
 import { CreateProblemForm } from '@/modules/problems/components/create-problem-form/index';
 import { ArrowLeft } from 'lucide-react';

@@ -1,7 +1,4 @@
-import Image from "next/image";
 import Link from "next/link";
-import {Button} from "@/components/ui/button";
-import { UserButton } from "@clerk/nextjs";
 import { onBoardUser } from "@/modules/auth/actions";
 import { ChevronRight, Code2, Play, Star, Trophy, Users, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
