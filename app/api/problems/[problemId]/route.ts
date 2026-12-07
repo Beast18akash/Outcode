@@ -39,7 +39,14 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: "Problem not found" }, { status: 404 });
     }
 
-    const parsed = problemSchema.safeParse(await request.json());
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Request body must be valid JSON" }, { status: 400 });
+    }
+
+    const parsed = problemSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: "Invalid problem data", details: parsed.error.flatten() },
@@ -100,7 +107,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   } catch (error) {
     console.error("Error updating problem:", error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to update problem" },
+      { error: "Failed to update problem" },
       { status: 500 },
     );
   }
@@ -125,7 +132,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
   } catch (error) {
     console.error("Error deleting problem:", error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to delete problem" },
+      { error: "Failed to delete problem" },
       { status: 500 },
     );
   }
