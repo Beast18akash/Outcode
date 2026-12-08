@@ -1,0 +1,35 @@
+FROM node:20-bookworm-slim AS build
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY prisma/schema.prisma ./prisma/schema.prisma
+COPY worker/package.json worker/prisma.config.ts worker/tsconfig.json ./worker/
+COPY worker/scripts/copy-prisma-client.mjs ./worker/scripts/copy-prisma-client.mjs
+COPY worker/src ./worker/src
+COPY lib/db-client.ts lib/judge0-core.ts lib/java-submission.ts lib/javascript-submission.ts lib/python-submission.ts ./lib/
+
+# `prisma generate` reads the local schema and does not connect to the database.
+RUN npm run worker:build
+
+FROM node:20-bookworm-slim AS production-dependencies
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
+FROM node:20-bookworm-slim AS runtime
+
+WORKDIR /app
+ENV NODE_ENV=production
+
+COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/worker/package.json ./worker/package.json
+COPY --from=build --chown=node:node /app/worker/dist ./worker/dist
+
+USER node
+
+CMD ["node", "worker/dist/worker/src/main.js"]

@@ -1,0 +1,14 @@
+services:
+  outcode-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    env_file: .env.worker
+    restart: unless-stopped
+    init: true
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

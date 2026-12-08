@@ -1,0 +1,21 @@
+# Keep the worker image context to only the files copied by Dockerfile.worker.
+**
+!Dockerfile.worker
+!package.json
+!package-lock.json
+!prisma/
+!prisma/schema.prisma
+!worker/
+!worker/package.json
+!worker/prisma.config.ts
+!worker/tsconfig.json
+!worker/scripts/
+!worker/scripts/copy-prisma-client.mjs
+!worker/src/
+!worker/src/**
+!lib/
+!lib/db-client.ts
+!lib/judge0-core.ts
+!lib/java-submission.ts
+!lib/javascript-submission.ts
+!lib/python-submission.ts

@@ -114,6 +114,24 @@ npm run worker:start
 
 The worker is a long-running process. It must be running for queued submissions to leave `PENDING`.
 
+## Running the worker with Docker
+
+Create `.env.worker` from `.env.worker.example`, then fill in the worker's database and Judge0 values. Build and start the worker with Docker:
+
+```bash
+docker compose -f docker-compose.worker.yml build
+docker compose -f docker-compose.worker.yml up -d
+```
+
+View logs or stop the worker with:
+
+```bash
+docker compose -f docker-compose.worker.yml logs -f
+docker compose -f docker-compose.worker.yml down
+```
+
+Do not run this worker against the same database as development work unless that is intentional.
+
 New users default to the `USER` role. To grant admin access, manually update that user's `role` column in the database to `ADMIN`.
 
 ## Deployment
