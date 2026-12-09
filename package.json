@@ -8,6 +8,7 @@
     "start": "next start",
     "worker:build": "prisma generate --config worker/prisma.config.ts && tsc -p worker/tsconfig.json && node worker/scripts/copy-prisma-client.mjs",
     "worker:start": "node worker/dist/worker/src/main.js",
+    "test": "vitest run",
     "lint": "eslint"
   },
   "dependencies": {
@@ -54,6 +55,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.5",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.4"
   }
 }
