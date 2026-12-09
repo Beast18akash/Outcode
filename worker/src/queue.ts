@@ -8,6 +8,7 @@ import {
 import type { SubmissionProcessingResult } from "./process-submission.js";
 
 type PrismaClient = PrismaClientResources["prisma"];
+type DueTimePrismaClient = Pick<PrismaClient, "$queryRaw">;
 
 const LEASE_DURATION_SECONDS = 180;
 const DEFAULT_RECOVERY_BATCH_SIZE = 100;
@@ -23,12 +24,10 @@ const SAFE_ERROR_CATEGORIES = [
 
 export type SafeJobErrorCategory = (typeof SAFE_ERROR_CATEGORIES)[number];
 
-export async function getNextDueInMs(prisma: PrismaClient) {
+export async function getNextDueInMs(prisma: DueTimePrismaClient) {
   const rows = await prisma.$queryRaw<{ nextDueInMs: number | null }[]>`
-    SELECT GREATEST(
-      0,
-      EXTRACT(EPOCH FROM (MIN("dueAt") - CURRENT_TIMESTAMP)) * 1000
-    )::float8 AS "nextDueInMs"
+    -- Do not use GREATEST here: it would turn an empty queue's NULL into 0.
+    SELECT (EXTRACT(EPOCH FROM (MIN("dueAt") - CURRENT_TIMESTAMP)) * 1000)::float8 AS "nextDueInMs"
     FROM (
       SELECT "availableAt" AS "dueAt"
       FROM "SubmissionJob"
