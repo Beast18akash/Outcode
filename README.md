@@ -132,6 +132,10 @@ docker compose -f docker-compose.worker.yml down
 
 Do not run this worker against the same database as development work unless that is intentional.
 
+### Wake mode
+
+Wake mode lets an authenticated HTTP signal prompt the worker to check its database-backed queue. It is off without `WORKER_WAKE_TOKEN`; when enabled, the worker still performs a six-hour safety poll by default.
+
 New users default to the `USER` role. To grant admin access, manually update that user's `role` column in the database to `ADMIN`.
 
 ## Deployment

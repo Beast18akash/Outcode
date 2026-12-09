@@ -23,16 +23,12 @@ export function createWakeSignal() {
 
       return new Promise((resolve) => {
         let settled = false;
-        let timeout: ReturnType<typeof setTimeout> | undefined;
-
         const finish = (result: WakeWaitResult) => {
           if (settled) {
             return;
           }
           settled = true;
-          if (timeout) {
-            clearTimeout(timeout);
-          }
+          clearTimeout(timeout);
           if (waiting === finish) {
             waiting = undefined;
           }
@@ -40,7 +36,7 @@ export function createWakeSignal() {
         };
 
         waiting = finish;
-        timeout = setTimeout(() => finish("timeout"), Math.max(0, ms));
+        const timeout = setTimeout(() => finish("timeout"), Math.max(0, ms));
         void shutdownSignal.then(() => finish("shutdown"));
       });
     },

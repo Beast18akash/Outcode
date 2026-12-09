@@ -5,10 +5,14 @@ import {
   claimAvailableJob,
   completeJob,
   failOrRetryJob,
+  getNextDueInMs,
   heartbeatJob,
   recoverExhaustedJobs,
   rejectInvalidJob,
 } from "./queue.js";
+import { computeSleepMs } from "./idle-policy.js";
+import { createWakeSignal } from "./wake-signal.js";
+import { createWakeServer } from "./wake-server.js";
 import {
   processSubmission,
   SubmissionInfrastructureError,
@@ -19,8 +23,18 @@ import {
 const HEARTBEAT_INTERVAL_MS = 60_000;
 const EMPTY_QUEUE_DELAY_MS = 2_000;
 const RECOVERY_INTERVAL_MS = 60_000;
+const DEFAULT_WORKER_IDLE_POLL_MS = 21_600_000;
+const DEFAULT_WORKER_WAKE_PORT = 8787;
+
+type WorkerWakeConfig = {
+  idlePollMs: number;
+  port: number;
+  token: string | undefined;
+  modeDescription: string;
+};
 
 async function main() {
+  const wakeConfig = readWorkerWakeConfig();
   let prismaResources: ReturnType<typeof createPrismaClient> | undefined;
   try {
     const databaseUrl = process.env.DATABASE_URL?.trim();
@@ -36,7 +50,7 @@ async function main() {
       idleTimeoutMillis: 30_000,
     });
     await prismaResources.prisma.$connect();
-    console.log("Outcode worker initialized successfully.");
+    console.log(`Outcode worker initialized successfully; ${wakeConfig.modeDescription}.`);
   } catch {
     console.error("Outcode worker initialization failed.");
     process.exitCode = 1;
@@ -51,7 +65,7 @@ async function main() {
   }
 
   try {
-    await runWorker(prismaResources.prisma);
+    await runWorker(prismaResources.prisma, wakeConfig);
   } catch {
     console.error("Outcode worker stopped after an unexpected internal error.");
     process.exitCode = 1;
@@ -60,9 +74,20 @@ async function main() {
   }
 }
 
-async function runWorker(prisma: ReturnType<typeof createPrismaClient>["prisma"]) {
+async function runWorker(
+  prisma: ReturnType<typeof createPrismaClient>["prisma"],
+  wakeConfig: WorkerWakeConfig,
+) {
   let shuttingDown = false;
   let nextRecoveryAt = 0;
+  const wakeSignal = wakeConfig.token ? createWakeSignal() : undefined;
+  const wakeServer = wakeConfig.token && wakeSignal
+    ? createWakeServer({
+      token: wakeConfig.token,
+      port: wakeConfig.port,
+      onWake: wakeSignal.ring,
+    })
+    : undefined;
   let resolveShutdown!: () => void;
   const shutdownSignal = new Promise<void>((resolve) => {
     resolveShutdown = resolve;
@@ -126,6 +151,30 @@ async function runWorker(prisma: ReturnType<typeof createPrismaClient>["prisma"]
       }
 
       if (!job) {
+        if (wakeSignal) {
+          let nextDueInMs: number | null;
+          try {
+            nextDueInMs = await getNextDueInMs(prisma);
+          } catch {
+            console.error("Worker could not determine the next submission job due time.");
+            await waitOrShutdown(EMPTY_QUEUE_DELAY_MS, shutdownSignal);
+            continue;
+          }
+
+          if (shuttingDown) {
+            break;
+          }
+
+          await wakeSignal.wait(
+            computeSleepMs({
+              nextDueInMs,
+              safetyPollMs: wakeConfig.idlePollMs,
+            }),
+            shutdownSignal,
+          );
+          continue;
+        }
+
         await waitOrShutdown(EMPTY_QUEUE_DELAY_MS, shutdownSignal);
         continue;
       }
@@ -135,7 +184,60 @@ async function runWorker(prisma: ReturnType<typeof createPrismaClient>["prisma"]
   } finally {
     process.off("SIGINT", handleShutdown);
     process.off("SIGTERM", handleShutdown);
+    if (wakeServer) {
+      await wakeServer.close();
+    }
   }
+}
+
+function readWorkerWakeConfig(): WorkerWakeConfig {
+  const idlePollValue = process.env.WORKER_IDLE_POLL_MS?.trim();
+  const parsedIdlePollMs = idlePollValue && /^[1-9]\d*$/.test(idlePollValue)
+    ? Number(idlePollValue)
+    : undefined;
+  const idlePollMs = parsedIdlePollMs && Number.isSafeInteger(parsedIdlePollMs)
+    ? parsedIdlePollMs
+    : DEFAULT_WORKER_IDLE_POLL_MS;
+
+  if (idlePollValue && idlePollMs === DEFAULT_WORKER_IDLE_POLL_MS) {
+    console.warn(
+      `WORKER_IDLE_POLL_MS must be a positive integer; using ${DEFAULT_WORKER_IDLE_POLL_MS}.`,
+    );
+  }
+
+  const portValue = process.env.WORKER_WAKE_PORT?.trim();
+  const parsedPort = portValue && /^[1-9]\d*$/.test(portValue)
+    ? Number(portValue)
+    : undefined;
+  const port = parsedPort && Number.isSafeInteger(parsedPort) && parsedPort <= 65_535
+    ? parsedPort
+    : DEFAULT_WORKER_WAKE_PORT;
+
+  const token = process.env.WORKER_WAKE_TOKEN;
+  if (!token) {
+    return {
+      idlePollMs,
+      port,
+      token: undefined,
+      modeDescription: `wake mode disabled; safety poll ${idlePollMs}ms`,
+    };
+  }
+
+  if (token.length < 32) {
+    return {
+      idlePollMs,
+      port,
+      token: undefined,
+      modeDescription: `wake mode disabled because the token is too short; safety poll ${idlePollMs}ms`,
+    };
+  }
+
+  return {
+    idlePollMs,
+    port,
+    token,
+    modeDescription: `wake mode enabled; safety poll ${idlePollMs}ms`,
+  };
 }
 
 async function processClaimedJob(

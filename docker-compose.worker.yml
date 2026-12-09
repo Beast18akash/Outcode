@@ -7,6 +7,8 @@ services:
     restart: unless-stopped
     init: true
     mem_limit: 256m
+    ports:
+      - "127.0.0.1:8787:8787"
     logging:
       driver: json-file
       options:
