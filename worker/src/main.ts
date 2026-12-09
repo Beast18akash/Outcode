@@ -205,7 +205,7 @@ function readWorkerWakeConfig(): WorkerWakeConfig {
   }
 
   const portValue = process.env.WORKER_WAKE_PORT?.trim();
-  const parsedPort = portValue && /^(?:0|[1-9]\d*)$/.test(portValue)
+  const parsedPort = portValue && /^[1-9]\d*$/.test(portValue)
     ? Number(portValue)
     : undefined;
   const port = parsedPort !== undefined && Number.isSafeInteger(parsedPort) && parsedPort <= 65_535
@@ -217,7 +217,7 @@ function readWorkerWakeConfig(): WorkerWakeConfig {
     (parsedPort === undefined || !Number.isSafeInteger(parsedPort) || parsedPort > 65_535)
   ) {
     console.warn(
-      `WORKER_WAKE_PORT must be an integer from 0 to 65535; using ${DEFAULT_WORKER_WAKE_PORT}.`,
+      `WORKER_WAKE_PORT must be an integer from 1 to 65535; using ${DEFAULT_WORKER_WAKE_PORT}.`,
     );
   }
 
