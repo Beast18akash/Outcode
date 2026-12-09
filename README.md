@@ -136,6 +136,8 @@ Do not run this worker against the same database as development work unless that
 
 Wake mode lets an authenticated HTTP signal prompt the worker to check its database-backed queue. It is off without `WORKER_WAKE_TOKEN`; when enabled, the worker still performs a six-hour safety poll by default.
 
+The web app can ring the worker after a successful submission or an eligible pending status check when `WORKER_WAKE_URL` and `WORKER_WAKE_TOKEN` are configured. The bell is only a hint: the worker always reads the database queue before processing work.
+
 New users default to the `USER` role. To grant admin access, manually update that user's `role` column in the database to `ADMIN`.
 
 ## Deployment

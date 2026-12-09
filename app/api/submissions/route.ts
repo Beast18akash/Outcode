@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/db";
 import { prepareJavaSubmission } from "@/lib/java-submission";
@@ -9,12 +9,15 @@ import {
   SubmissionJobStatus,
   SubmissionStatus,
 } from "@/lib/generated/prisma/client";
+import { ringWorker } from "@/lib/wake-worker";
+import { createRingThrottle, shouldRingForJob } from "@/lib/wake-policy";
 
 const MAX_SOURCE_CODE_LENGTH = 50_000;
 const MAX_PENDING_SUBMISSIONS = 3;
 const MIN_SUBMISSION_INTERVAL_MS = 3_000;
 const PENDING_SUBMISSIONS_RETRY_AFTER_SECONDS = 10;
 const SUBMISSION_INTERVAL_RETRY_AFTER_SECONDS = 3;
+const ringThrottle = createRingThrottle();
 
 export async function POST(request: Request) {
   try {
@@ -150,6 +153,8 @@ export async function POST(request: Request) {
       return submission;
     });
 
+    after(() => ringWorker("submit"));
+
     return NextResponse.json(
       {
         submissionId: submissionRecord.id,
@@ -200,6 +205,12 @@ export async function GET(request: Request) {
         compileOutput: true,
         createdAt: true,
         updatedAt: true,
+        job: {
+          select: {
+            status: true,
+            availableAt: true,
+          },
+        },
       },
     });
 
@@ -207,7 +218,21 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Submission not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ submission }, { status: 200 });
+    const { job, ...submissionResponse } = submission;
+    if (
+      submission.status === SubmissionStatus.PENDING &&
+      job &&
+      shouldRingForJob({
+        jobStatus: job.status,
+        availableAt: job.availableAt,
+        now: Date.now(),
+      }) &&
+      ringThrottle.allow(submission.id, Date.now())
+    ) {
+      after(() => ringWorker("retry"));
+    }
+
+    return NextResponse.json({ submission: submissionResponse }, { status: 200 });
   } catch (error) {
     console.error("Submission retrieval error:", error);
     return NextResponse.json(
