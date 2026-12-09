@@ -23,6 +23,35 @@ const SAFE_ERROR_CATEGORIES = [
 
 export type SafeJobErrorCategory = (typeof SAFE_ERROR_CATEGORIES)[number];
 
+export async function getNextDueInMs(prisma: PrismaClient) {
+  const rows = await prisma.$queryRaw<{ nextDueInMs: number | null }[]>`
+    SELECT GREATEST(
+      0,
+      EXTRACT(EPOCH FROM (MIN("dueAt") - CURRENT_TIMESTAMP)) * 1000
+    )::float8 AS "nextDueInMs"
+    FROM (
+      SELECT "availableAt" AS "dueAt"
+      FROM "SubmissionJob"
+      WHERE "status" IN (
+        'PENDING'::"SubmissionJobStatus",
+        'RETRY_WAIT'::"SubmissionJobStatus"
+      )
+
+      UNION ALL
+
+      SELECT "leaseExpiresAt" AS "dueAt"
+      FROM "SubmissionJob"
+      WHERE "status" = 'RUNNING'::"SubmissionJobStatus"
+        AND "leaseExpiresAt" IS NOT NULL
+    ) AS "dueJobs"
+  `;
+
+  const nextDueInMs = rows[0]?.nextDueInMs;
+  return nextDueInMs === null || nextDueInMs === undefined
+    ? null
+    : Math.max(0, nextDueInMs);
+}
+
 export async function claimAvailableJob(prisma: PrismaClient) {
   const lockToken = randomUUID();
 
