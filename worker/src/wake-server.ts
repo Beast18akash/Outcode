@@ -18,7 +18,7 @@ export function createWakeServer({
   token: string;
   port: number;
   onWake: () => void;
-}) {
+}): Promise<{ port: number; close: () => Promise<void> }> {
   const expectedAuthorizationHash = hash(`Bearer ${token}`);
   let lastRejectedRequestAt = 0;
 
@@ -65,11 +65,38 @@ export function createWakeServer({
   server.requestTimeout = REQUEST_TIMEOUT_MS;
   server.keepAliveTimeout = HEADER_TIMEOUT_MS;
   server.maxHeadersCount = 32;
-  server.listen(port, "0.0.0.0");
 
-  return {
-    close: () => new Promise<void>((resolve) => {
-      server.close(() => resolve());
-    }),
-  };
+  return new Promise((resolve, reject) => {
+    const rejectListening = (error: Error) => {
+      reject(error);
+    };
+
+    server.once("error", rejectListening);
+    server.on("error", () => {
+      console.error("Worker wake server encountered an error.");
+    });
+    server.listen(port, "0.0.0.0", () => {
+      server.off("error", rejectListening);
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        server.closeAllConnections();
+        server.close(() => reject(new Error("Worker wake server did not expose a TCP port.")));
+        return;
+      }
+
+      resolve({
+        port: address.port,
+        close: () => new Promise<void>((resolveClose, rejectClose) => {
+          server.close((error) => {
+            if (error) {
+              rejectClose(error);
+              return;
+            }
+            resolveClose();
+          });
+          server.closeAllConnections();
+        }),
+      });
+    });
+  });
 }
