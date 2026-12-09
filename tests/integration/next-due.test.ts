@@ -13,21 +13,7 @@ const applicationDatabaseUrl = process.env.DATABASE_URL;
 const describeIntegration = describe.skipIf(!testDatabaseUrl);
 
 describeIntegration("getNextDueInMs integration", () => {
-  if (!testDatabaseUrl) {
-    return;
-  }
-
-  const requireSeparateTestDatabase = () => {
-    if (!testDatabaseUrl) {
-      throw new Error("TEST_DATABASE_URL is required for integration tests.");
-    }
-    if (testDatabaseUrl === applicationDatabaseUrl) {
-      throw new Error("TEST_DATABASE_URL must not equal DATABASE_URL.");
-    }
-    return testDatabaseUrl;
-  };
-
-  const prismaResources = createPrismaClient(requireSeparateTestDatabase());
+  let prismaResources: ReturnType<typeof createPrismaClient> | undefined;
   const created = {
     jobIds: [] as string[],
     submissionIds: [] as string[],
@@ -35,21 +21,37 @@ describeIntegration("getNextDueInMs integration", () => {
     userIds: [] as string[],
   };
 
+  const getPrisma = () => {
+    if (!prismaResources) {
+      throw new Error("Integration database client is not initialized.");
+    }
+    return prismaResources.prisma;
+  };
+
   beforeAll(async () => {
+    if (!testDatabaseUrl) {
+      throw new Error("TEST_DATABASE_URL is required for integration tests.");
+    }
+    if (testDatabaseUrl === applicationDatabaseUrl) {
+      throw new Error("TEST_DATABASE_URL must not equal DATABASE_URL.");
+    }
+
+    prismaResources = createPrismaClient(testDatabaseUrl);
     await prismaResources.prisma.$connect();
   });
 
   afterEach(async () => {
-    await prismaResources.prisma.submissionJob.deleteMany({
+    const prisma = getPrisma();
+    await prisma.submissionJob.deleteMany({
       where: { id: { in: created.jobIds } },
     });
-    await prismaResources.prisma.submission.deleteMany({
+    await prisma.submission.deleteMany({
       where: { id: { in: created.submissionIds } },
     });
-    await prismaResources.prisma.problem.deleteMany({
+    await prisma.problem.deleteMany({
       where: { id: { in: created.problemIds } },
     });
-    await prismaResources.prisma.user.deleteMany({
+    await prisma.user.deleteMany({
       where: { id: { in: created.userIds } },
     });
     created.jobIds = [];
@@ -59,7 +61,9 @@ describeIntegration("getNextDueInMs integration", () => {
   });
 
   afterAll(async () => {
-    await prismaResources.disconnect();
+    if (prismaResources) {
+      await prismaResources.disconnect();
+    }
   });
 
   async function createJob({
@@ -81,14 +85,15 @@ describeIntegration("getNextDueInMs integration", () => {
     created.submissionIds.push(submissionId);
     created.jobIds.push(jobId);
 
-    await prismaResources.prisma.user.create({
+    const prisma = getPrisma();
+    await prisma.user.create({
       data: {
         id: userId,
         clerkId: `test-clerk-${suffix}`,
         email: `test-${suffix}@example.invalid`,
       },
     });
-    await prismaResources.prisma.problem.create({
+    await prisma.problem.create({
       data: {
         id: problemId,
         userId,
@@ -103,7 +108,7 @@ describeIntegration("getNextDueInMs integration", () => {
         referenceSolutions: {},
       },
     });
-    await prismaResources.prisma.submission.create({
+    await prisma.submission.create({
       data: {
         id: submissionId,
         userId,
@@ -113,7 +118,7 @@ describeIntegration("getNextDueInMs integration", () => {
         status: SubmissionStatus.PENDING,
       },
     });
-    await prismaResources.prisma.submissionJob.create({
+    await prisma.submissionJob.create({
       data: {
         id: jobId,
         submissionId,
@@ -126,7 +131,7 @@ describeIntegration("getNextDueInMs integration", () => {
   }
 
   it("returns null for an empty job table", async () => {
-    await expect(getNextDueInMs(prismaResources.prisma)).resolves.toBeNull();
+    await expect(getNextDueInMs(getPrisma())).resolves.toBeNull();
   });
 
   it("returns zero for a past pending job", async () => {
@@ -135,7 +140,7 @@ describeIntegration("getNextDueInMs integration", () => {
       availableAt: new Date(Date.now() - 1_000),
     });
 
-    await expect(getNextDueInMs(prismaResources.prisma)).resolves.toBe(0);
+    await expect(getNextDueInMs(getPrisma())).resolves.toBe(0);
   });
 
   it("returns the retry wait time", async () => {
@@ -144,7 +149,7 @@ describeIntegration("getNextDueInMs integration", () => {
       availableAt: new Date(Date.now() + 5_000),
     });
 
-    const nextDueInMs = await getNextDueInMs(prismaResources.prisma);
+    const nextDueInMs = await getNextDueInMs(getPrisma());
     expect(nextDueInMs).toBeGreaterThanOrEqual(3_000);
     expect(nextDueInMs).toBeLessThanOrEqual(5_500);
   });
@@ -155,7 +160,7 @@ describeIntegration("getNextDueInMs integration", () => {
       leaseExpiresAt: new Date(Date.now() + 180_000),
     });
 
-    const nextDueInMs = await getNextDueInMs(prismaResources.prisma);
+    const nextDueInMs = await getNextDueInMs(getPrisma());
     expect(nextDueInMs).toBeGreaterThanOrEqual(170_000);
     expect(nextDueInMs).toBeLessThanOrEqual(181_000);
   });
@@ -170,6 +175,6 @@ describeIntegration("getNextDueInMs integration", () => {
       availableAt: new Date(Date.now() - 1_000),
     });
 
-    await expect(getNextDueInMs(prismaResources.prisma)).resolves.toBeNull();
+    await expect(getNextDueInMs(getPrisma())).resolves.toBeNull();
   });
 });

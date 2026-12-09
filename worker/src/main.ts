@@ -30,7 +30,11 @@ type WorkerWakeConfig = {
   idlePollMs: number;
   port: number;
   token: string | undefined;
-  modeDescription: string;
+};
+
+type WakeResources = {
+  wakeSignal: ReturnType<typeof createWakeSignal> | undefined;
+  wakeServer: Awaited<ReturnType<typeof createWakeServer>> | undefined;
 };
 
 async function main() {
@@ -50,7 +54,6 @@ async function main() {
       idleTimeoutMillis: 30_000,
     });
     await prismaResources.prisma.$connect();
-    console.log(`Outcode worker initialized successfully; ${wakeConfig.modeDescription}.`);
   } catch {
     console.error("Outcode worker initialization failed.");
     process.exitCode = 1;
@@ -65,7 +68,13 @@ async function main() {
   }
 
   try {
-    await runWorker(prismaResources.prisma, wakeConfig);
+    const wakeResources = await startWakeMode(wakeConfig);
+    console.log(
+      `Outcode worker initialized successfully; ${wakeResources.wakeSignal
+        ? `wake mode enabled; safety poll ${wakeConfig.idlePollMs}ms`
+        : `polling every ${EMPTY_QUEUE_DELAY_MS}ms`}.`,
+    );
+    await runWorker(prismaResources.prisma, wakeConfig, wakeResources);
   } catch {
     console.error("Outcode worker stopped after an unexpected internal error.");
     process.exitCode = 1;
@@ -77,17 +86,10 @@ async function main() {
 async function runWorker(
   prisma: ReturnType<typeof createPrismaClient>["prisma"],
   wakeConfig: WorkerWakeConfig,
+  { wakeSignal, wakeServer }: WakeResources,
 ) {
   let shuttingDown = false;
   let nextRecoveryAt = 0;
-  const wakeSignal = wakeConfig.token ? createWakeSignal() : undefined;
-  const wakeServer = wakeConfig.token && wakeSignal
-    ? createWakeServer({
-      token: wakeConfig.token,
-      port: wakeConfig.port,
-      onWake: wakeSignal.ring,
-    })
-    : undefined;
   let resolveShutdown!: () => void;
   const shutdownSignal = new Promise<void>((resolve) => {
     resolveShutdown = resolve;
@@ -108,33 +110,7 @@ async function runWorker(
   try {
     while (!shuttingDown) {
       if (Date.now() >= nextRecoveryAt) {
-        try {
-          await recoverExhaustedJobs(prisma);
-        } catch (error) {
-          if (error instanceof Prisma.PrismaClientKnownRequestError) {
-            const clientVersion = /^[0-9A-Za-z.+-]{1,32}$/.test(error.clientVersion)
-              ? error.clientVersion
-              : undefined;
-            console.error(
-              `Worker could not recover exhausted jobs. Error: PrismaClientKnownRequestError (code: ${error.code}${clientVersion ? `, client: ${clientVersion}` : ""}).`,
-            );
-          } else {
-            let errorName = "UnknownError";
-            try {
-              if (
-                error instanceof Error &&
-                /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(error.name)
-              ) {
-                errorName = error.name;
-              }
-            } catch {
-              errorName = "UnknownError";
-            }
-            console.error(
-              `Worker could not recover exhausted jobs. Error: ${errorName}.`,
-            );
-          }
-        }
+        await recoverExhaustedJobsSafely(prisma);
         nextRecoveryAt = Date.now() + RECOVERY_INTERVAL_MS;
         if (shuttingDown) {
           break;
@@ -165,11 +141,15 @@ async function runWorker(
             break;
           }
 
+          if (nextDueInMs !== null && nextDueInMs <= 0) {
+            await recoverExhaustedJobsSafely(prisma);
+          }
+
           await wakeSignal.wait(
-            computeSleepMs({
+            Math.max(1_000, computeSleepMs({
               nextDueInMs,
               safetyPollMs: wakeConfig.idlePollMs,
-            }),
+            })),
             shutdownSignal,
           );
           continue;
@@ -190,6 +170,25 @@ async function runWorker(
   }
 }
 
+async function startWakeMode(wakeConfig: WorkerWakeConfig): Promise<WakeResources> {
+  if (!wakeConfig.token) {
+    return { wakeSignal: undefined, wakeServer: undefined };
+  }
+
+  const wakeSignal = createWakeSignal();
+  try {
+    const wakeServer = await createWakeServer({
+      token: wakeConfig.token,
+      port: wakeConfig.port,
+      onWake: wakeSignal.ring,
+    });
+    return { wakeSignal, wakeServer };
+  } catch {
+    console.error("Worker wake server could not start; falling back to polling.");
+    return { wakeSignal: undefined, wakeServer: undefined };
+  }
+}
+
 function readWorkerWakeConfig(): WorkerWakeConfig {
   const idlePollValue = process.env.WORKER_IDLE_POLL_MS?.trim();
   const parsedIdlePollMs = idlePollValue && /^[1-9]\d*$/.test(idlePollValue)
@@ -206,29 +205,37 @@ function readWorkerWakeConfig(): WorkerWakeConfig {
   }
 
   const portValue = process.env.WORKER_WAKE_PORT?.trim();
-  const parsedPort = portValue && /^[1-9]\d*$/.test(portValue)
+  const parsedPort = portValue && /^(?:0|[1-9]\d*)$/.test(portValue)
     ? Number(portValue)
     : undefined;
-  const port = parsedPort && Number.isSafeInteger(parsedPort) && parsedPort <= 65_535
+  const port = parsedPort !== undefined && Number.isSafeInteger(parsedPort) && parsedPort <= 65_535
     ? parsedPort
     : DEFAULT_WORKER_WAKE_PORT;
 
-  const token = process.env.WORKER_WAKE_TOKEN;
+  if (
+    portValue !== undefined &&
+    (parsedPort === undefined || !Number.isSafeInteger(parsedPort) || parsedPort > 65_535)
+  ) {
+    console.warn(
+      `WORKER_WAKE_PORT must be an integer from 0 to 65535; using ${DEFAULT_WORKER_WAKE_PORT}.`,
+    );
+  }
+
+  const token = process.env.WORKER_WAKE_TOKEN?.trim();
   if (!token) {
     return {
       idlePollMs,
       port,
       token: undefined,
-      modeDescription: `wake mode disabled; safety poll ${idlePollMs}ms`,
     };
   }
 
   if (token.length < 32) {
+    console.warn("Worker wake mode is disabled because the token is too short.");
     return {
       idlePollMs,
       port,
       token: undefined,
-      modeDescription: `wake mode disabled because the token is too short; safety poll ${idlePollMs}ms`,
     };
   }
 
@@ -236,8 +243,38 @@ function readWorkerWakeConfig(): WorkerWakeConfig {
     idlePollMs,
     port,
     token,
-    modeDescription: `wake mode enabled; safety poll ${idlePollMs}ms`,
   };
+}
+
+async function recoverExhaustedJobsSafely(
+  prisma: ReturnType<typeof createPrismaClient>["prisma"],
+) {
+  try {
+    await recoverExhaustedJobs(prisma);
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      const clientVersion = /^[0-9A-Za-z.+-]{1,32}$/.test(error.clientVersion)
+        ? error.clientVersion
+        : undefined;
+      console.error(
+        `Worker could not recover exhausted jobs. Error: PrismaClientKnownRequestError (code: ${error.code}${clientVersion ? `, client: ${clientVersion}` : ""}).`,
+      );
+      return;
+    }
+
+    let errorName = "UnknownError";
+    try {
+      if (
+        error instanceof Error &&
+        /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(error.name)
+      ) {
+        errorName = error.name;
+      }
+    } catch {
+      errorName = "UnknownError";
+    }
+    console.error(`Worker could not recover exhausted jobs. Error: ${errorName}.`);
+  }
 }
 
 async function processClaimedJob(
