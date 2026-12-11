@@ -31,14 +31,16 @@ Live: https://code-arena-five-kohl.vercel.app
 
 ```mermaid
 flowchart LR
-  B[Browser] -->|POST /api/submissions| A[Next.js API]
-  A -->|create Submission + SubmissionJob| D[(PostgreSQL)]
-  W[Worker] -->|claim job| D
-  W -->|execute submission| J[Judge0]
-  J -->|verdict and output| W
-  W -->|write result| D
-  B -->|poll GET /api/submissions| A
-  A -->|read owned submission| D
+  B[Browser] -->|"POST /api/submissions"| V["Vercel API (Next.js)"]
+  V -->|"1 tx: create Submission + SubmissionJob"| N[("Neon PostgreSQL")]
+  V -->|"after 202 response: wake POST"| X["Nginx (HTTPS)"]
+  X -->|"forward to /wake"| W["Outcode Worker"]
+  W -->|"claim job"| N
+  W -->|"HTTPS + Basic Auth"| J["Judge0 CE"]
+  J -->|"verdict and output"| W
+  W -->|"write result"| N
+  B -->|"poll GET /api/submissions"| V
+  V -->|"read owned submission"| N
 ```
 
 ## How judging works
@@ -132,29 +134,80 @@ docker compose -f docker-compose.worker.yml down
 
 Do not run this worker against the same database as development work unless that is intentional.
 
-### Wake mode
-
-Wake mode lets an authenticated HTTP signal prompt the worker to check its database-backed queue. It is off without `WORKER_WAKE_TOKEN`; when enabled, the worker still performs a six-hour safety poll by default.
-
-The web app can ring the worker after a successful submission or an eligible pending status check when `WORKER_WAKE_URL` and `WORKER_WAKE_TOKEN` are configured. The bell is only a hint: the worker always reads the database queue before processing work.
+See [docs/deployment.md](docs/deployment.md) for the full deployment overview, environment variables, Nginx wake route configuration, and worker runbook.
 
 New users default to the `USER` role. To grant admin access, manually update that user's `role` column in the database to `ADMIN`.
 
-## Deployment
+## Where it runs
 
-The web app is deployed on Vercel. Vercel cannot host this long-running worker process, so run the worker on a separate host.
+- **Web app:** Hosted on Vercel ([code-arena-five-kohl.vercel.app](https://code-arena-five-kohl.vercel.app)). Authentication currently uses a Clerk development instance.
+- **Database:** Neon PostgreSQL on the Free plan, which suspends compute after about 5 minutes of inactivity.
+- **Judge0 and worker:** Self-hosted on a single Azure Ubuntu VM using Docker and Docker Compose:
+  - **Judge0 CE 1.13.1** runs with its own port bound to the VM's loopback address so it is not reachable directly from the internet.
+  - **Nginx** acts as the reverse proxy with HTTPS (Let's Encrypt and Certbot) on a DuckDNS hostname (such as `https://judge0.example.duckdns.org`), applying Basic Authentication and rate limiting to Judge0 and exposing a dedicated wake route forwarded to the worker's internal port (`127.0.0.1:8787`).
+  - **Outcode worker** runs as a Docker container (`docker-compose.worker.yml`) on that same VM, with its settings in a `.env.worker` file that exists only on the VM and is never committed.
 
-Worker host: <FILL IN: where the worker runs>
+## Wake mode and why it exists
 
-## Known limitations and roadmap
+Neon PostgreSQL on the Free plan suspends compute after about 5 minutes of inactivity. When wake mode is disabled, the worker polls PostgreSQL every 2 seconds, which would keep Neon compute awake all the time. Wake mode lets the worker sleep when the queue is empty and wake up when a submission arrives.
 
-- No automated tests are present yet.
-- Submission results do not provide a per-test-case breakdown.
-- Only the last test case's stdout, stderr, and compiler output are stored.
-- There is no submission rate limit yet.
-- The problems list is not paginated.
-- Only admins can add problems.
-- Judge0 language support is limited to JavaScript (Node.js 12.14.0), Python (3.8.1), and Java (OpenJDK 13.0.1), using the configured older runtimes.
+**How the wake flow works:**
+
+1. `POST /api/submissions` writes the `Submission` and `SubmissionJob` in one transaction and returns `202`.
+2. After the response is sent (`after(...)`), the Next.js API sends an authenticated `POST` request (`Authorization: Bearer <YOUR_TOKEN>`) to `WORKER_WAKE_URL` (`lib/wake-worker.ts`).
+3. Nginx receives that request on its wake location and proxies it to the worker's internal wake endpoint (`/wake` on port `8787` by default).
+4. The worker verifies the Bearer token with a constant-time comparison (`crypto.timingSafeEqual` over SHA-256 digests in `worker/src/wake-server.ts`) and rings its in-process wake signal.
+5. A wake signal is only a hint: the PostgreSQL database (`SubmissionJob`) remains the source of truth.
+
+**Lost-signal safeguards:**
+
+- **Pending-signal flag:** If a wake signal arrives while the worker is busy processing a job, an in-memory `pendingRing` flag (`worker/src/wake-signal.ts`) ensures the next wait returns immediately without sleeping.
+- **Re-ring after 10 seconds:** While the browser polls `GET /api/submissions` every 2 seconds, if a job has remained `PENDING` or `RETRY_WAIT` for at least 10 seconds (`shouldRingForJob` in `lib/wake-policy.ts`), the API sends the wake signal again, throttled in memory to at most once every 15 seconds per submission ID per server instance.
+- **Safety poll (default 6 hours):** With wake mode enabled, the worker still wakes on a timer after `WORKER_IDLE_POLL_MS` (`21600000` ms / 6 hours by default) even if no signal arrives.
+- **Sleep until next due job:** Before sleeping on an empty claim, the worker queries PostgreSQL (`getNextDueInMs` in `worker/src/queue.ts`) for the earliest `PENDING`/`RETRY_WAIT` `availableAt` or `RUNNING` `leaseExpiresAt` and caps its sleep to that due time (plus 500 ms slack, at least 1,000 ms, and at most `WORKER_IDLE_POLL_MS`), so scheduled retries and expired leases are not missed.
+
+## Testing
+
+Automated tests use Vitest (`vitest.config.ts` includes `tests/unit` and `tests/integration`). There is no CI workflow yet.
+
+Run unit tests (integration tests skip automatically when `TEST_DATABASE_URL` is unset):
+
+```bash
+npm test
+```
+
+You can also target a directory directly:
+
+```bash
+npx vitest run tests/unit
+```
+
+To run the integration tests (`tests/integration/next-due.test.ts`), set `TEST_DATABASE_URL` to a separate PostgreSQL database and run:
+
+```bash
+npx vitest run tests/integration
+```
+
+`TEST_DATABASE_URL` must point to a dedicated test database and must never be the production database (the integration suite also rejects `TEST_DATABASE_URL === DATABASE_URL` because it writes and deletes test rows).
+
+## Performance (informal)
+
+Manual observations (informal, not benchmarks):
+
+- About 8 seconds from clicking Submit to a verdict when the Neon database was awake.
+- About 13 seconds from clicking Submit to a verdict when the Neon database had been asleep.
+
+## Known limitations
+
+- No CI workflow is configured yet.
+- Only the last test case's `stdout`, `stderr`, and `compileOutput` are stored and shown, with no per-test-case breakdown.
+- Test cases execute sequentially in a loop, polling Judge0 every 1 second per test case (`lib/judge0-core.ts`).
+- A single worker container runs on a single Azure VM alongside Judge0 (single point of failure).
+- Wake signals and the 10-second re-ring safeguard rely on the Nginx wake route being reachable (while the 6-hour safety poll runs on the same single VM).
+- Per-account submission limits in `app/api/submissions/route.ts` (at most 3 pending submissions and a 3-second minimum interval) are best-effort (concurrent requests can pass the checks before writing), and the 15-second wake re-ring throttle in `lib/wake-policy.ts` is kept in memory per server instance.
+- Authentication currently uses a Clerk development instance.
+- Judge0 runs older configured language runtimes: JavaScript (`Node.js 12.14.0`), Python (`Python 3.8.1`), and Java (`OpenJDK 13.0.1`), defined in [lib/judge0-core.ts](lib/judge0-core.ts).
+- Problems can only be created, edited, or deleted by `ADMIN` users.
 
 ## Screenshots
 
