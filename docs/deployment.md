@@ -20,7 +20,7 @@ Only variable names are listed here. Do not place real secrets, tokens, password
 | Variable | Where it is set | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | Vercel settings | PostgreSQL connection string for the web app |
-| `SHADOW_DATABASE_URL` | Local / Prisma CLI | Shadow PostgreSQL database used by Prisma CLI commands |
+| `SHADOW_DATABASE_URL` | Local / Prisma CLI | Shadow PostgreSQL database; `prisma.config.ts` reads it (`env("SHADOW_DATABASE_URL")`), so it must be set for any Prisma CLI command |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Vercel settings | Clerk publishable key for the web app |
 | `CLERK_SECRET_KEY` | Vercel settings | Clerk secret key for the web app |
 | `JUDGE0_URL` | Vercel settings | HTTPS Judge0 API base URL (e.g., `https://judge0.example.duckdns.org`); no credentials and never port `2359` |
@@ -69,6 +69,17 @@ docker compose -f docker-compose.worker.yml logs -f
 docker compose -f docker-compose.worker.yml down
 ```
 
+Note: `docker compose -f docker-compose.worker.yml stop` keeps the container, whereas `docker compose -f docker-compose.worker.yml down` removes it.
+
+- **Update after a `git pull`:**
+
+```bash
+docker compose -f docker-compose.worker.yml build
+docker compose -f docker-compose.worker.yml up -d
+```
+
+> Do not run `docker compose config` (or `docker compose -f docker-compose.worker.yml config`) with real `.env` or `.env.worker` files present, because it can print resolved secrets to the terminal.
+
 ### Rotating `WORKER_WAKE_TOKEN`
 
 1. Generate a new token of at least 32 characters (for example, `<YOUR_TOKEN>` from `openssl rand -hex 32`).
@@ -101,8 +112,10 @@ location = /internal/outcode-wake {
 
 This route skips Basic Auth because the worker verifies its own Bearer token and the `Authorization` header would otherwise be used by Basic Auth. When changing this configuration, run `nginx -t` to validate it and apply it with a reload rather than a restart.
 
+This wake route is publicly reachable, requires the Bearer token, and is rate-limited by Nginx; a leaked `WORKER_WAKE_TOKEN` could only make the worker check its queue.
+
 ## Safety rules
 
 - Never commit `.env`, `.env.worker`, or any other `.env.*` file containing real values (only `.env.example` and `.env.worker.example` are committed).
-- Never use the production database for tests; `TEST_DATABASE_URL` must point to a separate PostgreSQL database and must never equal `DATABASE_URL`.
+- Never use the production database for tests; `tests/integration/next-due.test.ts` only rejects `TEST_DATABASE_URL` when it equals `DATABASE_URL`, so always check the database host before running integration tests and never point `TEST_DATABASE_URL` at the production database.
 - Never run `docker system prune` with volumes on the VM because Judge0's database lives in a Docker volume.

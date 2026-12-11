@@ -59,6 +59,8 @@ Infrastructure failures retry while attempts remain. The delay is exponential: 5
 - Before a problem is created or updated, reference solutions run against its test cases through Judge0.
 - `JUDGE0_URL` must be HTTPS, cannot contain credentials, and cannot use port 2359.
 - Problem payloads are validated with Zod before create and update operations.
+- The create-problem page (`app/create-problem/page.tsx`) redirects non-admin users away and non-signed-in users home; API handlers also return generic `500` responses (`app/api/submissions/route.ts`, `app/api/problems/[problemId]/route.ts`, `app/api/create-problem/route.ts`) without exposing internal error messages.
+- `POST /api/submissions` enforces a 50,000-character source code limit (`413`) and best-effort per-account limits of at most 3 `PENDING` submissions and a 3-second minimum interval between submissions (`429`).
 
 ## Data model
 
@@ -95,6 +97,17 @@ Prerequisites: Node.js, npm, PostgreSQL (or a Neon PostgreSQL database), a Clerk
 git clone <your-repository-url>
 cd Outcode
 npm install
+```
+
+Copy the environment template:
+
+```bash
+# macOS / Linux / Git Bash
+cp .env.example .env
+```
+
+```cmd
+:: Windows cmd
 copy .env.example .env
 ```
 
@@ -162,7 +175,7 @@ Neon PostgreSQL on the Free plan suspends compute after about 5 minutes of inact
 **Lost-signal safeguards:**
 
 - **Pending-signal flag:** If a wake signal arrives while the worker is busy processing a job, an in-memory `pendingRing` flag (`worker/src/wake-signal.ts`) ensures the next wait returns immediately without sleeping.
-- **Re-ring after 10 seconds:** While the browser polls `GET /api/submissions` every 2 seconds, if a job has remained `PENDING` or `RETRY_WAIT` for at least 10 seconds (`shouldRingForJob` in `lib/wake-policy.ts`), the API sends the wake signal again, throttled in memory to at most once every 15 seconds per submission ID per server instance.
+- **Re-ring after 10 seconds:** While the browser keeps polling `GET /api/submissions` (every 2 seconds; `modules/problems/components/problem-solver.tsx` stops polling after 2 minutes), if a job has been claimable for at least 10 seconds (measured from the job's `availableAt` via `shouldRingForJob` in `lib/wake-policy.ts`), the API sends the wake signal again, throttled in memory to at most once every 15 seconds per submission ID per server instance.
 - **Safety poll (default 6 hours):** With wake mode enabled, the worker still wakes on a timer after `WORKER_IDLE_POLL_MS` (`21600000` ms / 6 hours by default) even if no signal arrives.
 - **Sleep until next due job:** Before sleeping on an empty claim, the worker queries PostgreSQL (`getNextDueInMs` in `worker/src/queue.ts`) for the earliest `PENDING`/`RETRY_WAIT` `availableAt` or `RUNNING` `leaseExpiresAt` and caps its sleep to that due time (plus 500 ms slack, at least 1,000 ms, and at most `WORKER_IDLE_POLL_MS`), so scheduled retries and expired leases are not missed.
 
@@ -188,7 +201,7 @@ To run the integration tests (`tests/integration/next-due.test.ts`), set `TEST_D
 npx vitest run tests/integration
 ```
 
-`TEST_DATABASE_URL` must point to a dedicated test database and must never be the production database (the integration suite also rejects `TEST_DATABASE_URL === DATABASE_URL` because it writes and deletes test rows).
+`TEST_DATABASE_URL` must point to a dedicated test database and must never be the production database. Note that `tests/integration/next-due.test.ts` only rejects `TEST_DATABASE_URL` when it equals `DATABASE_URL`, so you must always check the database host before running integration tests and never point `TEST_DATABASE_URL` at the production database.
 
 ## Performance (informal)
 
@@ -204,11 +217,16 @@ Manual observations (informal, not benchmarks):
 - Test cases execute sequentially in a loop, polling Judge0 every 1 second per test case (`lib/judge0-core.ts`).
 - A single worker container runs on a single Azure VM alongside Judge0 (single point of failure).
 - Wake signals and the 10-second re-ring safeguard rely on the Nginx wake route being reachable (while the 6-hour safety poll runs on the same single VM).
+- If a wake signal is lost and the user closes the tab (or the browser stops polling after 2 minutes), the job waits until the worker's safety poll runs (default 6 hours).
+- The Nginx wake route is publicly reachable, but requires the Bearer token and is rate-limited by Nginx; a leaked `WORKER_WAKE_TOKEN` could only make the worker check its queue.
 - Per-account submission limits in `app/api/submissions/route.ts` (at most 3 pending submissions and a 3-second minimum interval) are best-effort (concurrent requests can pass the checks before writing), and the 15-second wake re-ring throttle in `lib/wake-policy.ts` is kept in memory per server instance.
 - Authentication currently uses a Clerk development instance.
 - Judge0 runs older configured language runtimes: JavaScript (`Node.js 12.14.0`), Python (`Python 3.8.1`), and Java (`OpenJDK 13.0.1`), defined in [lib/judge0-core.ts](lib/judge0-core.ts).
 - Problems can only be created, edited, or deleted by `ADMIN` users.
 
-## Screenshots
+## About the author
 
-<!-- TODO: add screenshots to docs/screenshots and link them here -->
+- **Name:** <YOUR NAME>
+- **Education:** <COLLEGE AND DEGREE>
+- **GitHub:** <GITHUB LINK>
+- **LinkedIn:** <LINKEDIN LINK>
