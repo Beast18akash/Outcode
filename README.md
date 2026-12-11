@@ -49,7 +49,7 @@ flowchart LR
 
 While Judge0 executes the test cases, the worker renews the lease every 60 seconds. Completion, rejection, and retry transitions all require the job to still be `RUNNING`, to have the same lock token, and to have an unexpired lease, so a worker that has lost ownership cannot write a result.
 
-Infrastructure failures retry while attempts remain. The delay is exponential: 5 seconds × 2^(attempt − 1), capped at 300 seconds. The default maximum is three attempts; an exhausted job becomes `DEAD`, and its submission becomes `FAILED` with `JUDGE_ERROR`. Every 60 seconds, the worker also recovers eligible jobs whose attempts are already exhausted (including expired running leases), in batches of up to 100.
+Infrastructure failures retry while attempts remain. The delay is exponential: 5 seconds × 2^(attempt − 1), capped at 300 seconds. The default maximum is three attempts; an exhausted job becomes `DEAD`, and its submission becomes `FAILED` with `JUDGE_ERROR`. While the worker is awake it also runs a recovery pass every 60 seconds, and in wake mode it wakes when a job becomes due (for example a retry or an expired lease). The pass marks jobs whose attempts are already exhausted as `DEAD`, in batches of up to 100.
 
 ## Security and design decisions
 
@@ -59,7 +59,7 @@ Infrastructure failures retry while attempts remain. The delay is exponential: 5
 - Before a problem is created or updated, reference solutions run against its test cases through Judge0.
 - `JUDGE0_URL` must be HTTPS, cannot contain credentials, and cannot use port 2359.
 - Problem payloads are validated with Zod before create and update operations.
-- The create-problem page (`app/create-problem/page.tsx`) redirects non-admin users away and non-signed-in users home; API handlers also return generic `500` responses (`app/api/submissions/route.ts`, `app/api/problems/[problemId]/route.ts`, `app/api/create-problem/route.ts`) without exposing internal error messages.
+- The create-problem page (`app/create-problem/page.tsx`) redirects non-admin users away, and the API handlers return generic `500` responses (`app/api/submissions/route.ts`, `app/api/problems/[problemId]/route.ts`, `app/api/create-problem/route.ts`) without exposing internal error messages.
 - `POST /api/submissions` enforces a 50,000-character source code limit (`413`) and best-effort per-account limits of at most 3 `PENDING` submissions and a 3-second minimum interval between submissions (`429`).
 
 ## Data model
@@ -226,7 +226,7 @@ Manual observations (informal, not benchmarks):
 
 ## About the author
 
-- **Name:** <YOUR NAME>
-- **Education:** <COLLEGE AND DEGREE>
-- **GitHub:** <GITHUB LINK>
-- **LinkedIn:** <LINKEDIN LINK>
+- **Name:** Akash Holsambre
+- **Education:** B.E. in Artificial Intelligence and Data Science, Vidyavardhini's College of Engineering and Technology (VCET), expected graduation 2028
+- **GitHub:** [Beast18akash](https://github.com/Beast18akash)
+- **LinkedIn:** [Akash Holsambre](https://www.linkedin.com/in/akash-holsambre-202279319/)
