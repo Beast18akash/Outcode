@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { onBoardUser } from "@/modules/auth/actions";
-import { ChevronRight, Code2, Play, Star, Trophy, Users, Zap } from "lucide-react";
+import { ChevronRight, Code2, Play, Star, Timer, Trophy, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -12,60 +12,57 @@ export default async function Home() {
     const features = [
     {
       icon: <Code2 className="w-6 h-6" />,
-      title: "Interactive Coding",
+      title: "Monaco editor",
       description:
-        "Practice with real-world coding challenges and get instant feedback on your solutions.",
-    },
-    {
-      icon: <Trophy className="w-6 h-6" />,
-      title: "Track Progress",
-      description:
-        "Monitor your improvement with detailed analytics and achievement systems.",
-    },
-    {
-      icon: <Users className="w-6 h-6" />,
-      title: "Global Community",
-      description:
-        "Learn from thousands of developers worldwide and share your knowledge.",
+        "Write solutions in JavaScript, Python or Java in a full-featured code editor.",
     },
     {
       icon: <Zap className="w-6 h-6" />,
-      title: "Real-time Feedback",
+      title: "Asynchronous judging",
       description:
-        "Get instant feedback on your solutions with detailed explanations.",
+        "Submissions are queued and judged by Judge0, with clear verdicts such as Accepted, Wrong Answer and Time Limit Exceeded.",
+    },
+    {
+      icon: <Trophy className="w-6 h-6" />,
+      title: "Track your progress",
+      description:
+        "See recent submissions per problem, plus solved-problem and submission statistics on your profile.",
+    },
+    {
+      icon: <Timer className="w-6 h-6" />,
+      title: "Built-in timer",
+      description:
+        "Practise under pressure with a per-problem countdown or stopwatch.",
     },
   ];
 
   const stats = [
-    { number: "50K+", label: "Problems Solved" },
-    { number: "10K+", label: "Active Developers" },
-    { number: "25+", label: "Programming Languages" },
-    { number: "98%", label: "Success Rate" },
+    { number: "3", label: "Languages supported" },
+    { number: "6", label: "Verdict types" },
+    { number: "3", label: "Difficulty levels" },
+    { number: "Async", label: "Judge0 judging" },
   ];
 
   const problemCategories = [
     {
-      level: "Beginner",
+      level: "EASY",
       title: "Easy Problems",
       description:
-        "Perfect for getting started with basic programming concepts and syntax.",
-      count: "500+ Problems",
+        "Good for practising basic syntax and core concepts.",
       color: "amber",
     },
     {
-      level: "Intermediate",
+      level: "MEDIUM",
       title: "Medium Problems",
       description:
-        "Challenge yourself with data structures and algorithm problems.",
-      count: "800+ Problems",
+        "Data structures and algorithm problems.",
       color: "indigo",
     },
     {
-      level: "Advanced",
+      level: "HARD",
       title: "Hard Problems",
       description:
-        "Master complex algorithms and compete in programming contests.",
-      count: "300+ Problems",
+        "Complex algorithmic problems.",
       color: "amber",
     },
   ];
@@ -82,7 +79,7 @@ export default async function Home() {
             className="mb-8 bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900"
           >
             <Star className="w-4 h-4 mr-2" />
-            Join 10,000+ developers already coding
+            Real code execution, judged by Judge0
           </Badge>
 
           {/* Main Heading */}
@@ -105,9 +102,7 @@ export default async function Home() {
 
           {/* Subheading */}
           <p className="text-xl md:text-2xl text-gray-600 dark:text-gray-300 max-w-3xl mx-auto mb-12 leading-relaxed">
-            Challenge yourself with thousands of coding problems, compete with
-            developers worldwide, and accelerate your programming journey with
-            real-time feedback and expert solutions.
+            Solve programming problems in JavaScript, Python or Java and get asynchronous verdicts from a Judge0-powered judge.
           </p>
 
           {/* CTA Buttons */}
@@ -152,12 +147,11 @@ export default async function Home() {
         <div className="max-w-6xl mx-auto px-4">
           <div className="text-center mb-16">
             <h2 className="text-4xl md:text-5xl font-bold text-gray-900 dark:text-white mb-6">
-              Everything you need to{" "}
-              <span className="text-amber-600 dark:text-amber-400">excel</span>
+              What you can do on{" "}
+              <span className="text-amber-600 dark:text-amber-400">Outcode</span>
             </h2>
             <p className="text-xl text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
-              Our platform provides comprehensive tools and resources to help
-              you become a better programmer
+              A focused practice environment: write, submit and review code.
             </p>
           </div>
 
@@ -207,7 +201,7 @@ export default async function Home() {
               </span>
             </h2>
             <p className="text-xl text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
-              From beginner-friendly puzzles to advanced algorithmic challenges
+              Problems are tagged EASY, MEDIUM or HARD so you can pick the right level.
             </p>
           </div>
 
@@ -240,15 +234,6 @@ export default async function Home() {
                   <CardDescription className="text-gray-600 dark:text-gray-300">
                     {category.description}
                   </CardDescription>
-                  <div
-                    className={`font-semibold ${
-                      category.color === "amber"
-                        ? "text-amber-600 dark:text-amber-400"
-                        : "text-indigo-600 dark:text-indigo-400"
-                    }`}
-                  >
-                    {category.count}
-                  </div>
                 </CardContent>
               </Card>
             ))}
@@ -260,11 +245,10 @@ export default async function Home() {
       <section className="py-24 bg-gradient-to-r from-amber-600 to-amber-300  dark:from-amber-600 dark:to-indigo-600 rounded-md">
         <div className="max-w-4xl mx-auto text-center px-4">
           <h2 className="text-4xl md:text-5xl font-bold text-white mb-6">
-            Ready to start your coding journey?
+            Ready to solve your first problem?
           </h2>
           <p className="text-xl text-white/90 mb-8">
-            Join thousands of developers who are improving their skills every
-            day
+            Create an account and submit your first solution.
           </p>
           <Link
             href="/sign-up"
